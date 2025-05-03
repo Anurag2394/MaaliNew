@@ -1,15 +1,38 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { getSupplierData } from '@/utiles/auth';
-import { ScrollView, View, Text, TextInput, Alert, TouchableOpacity, StyleSheet, Image } from 'react-native';
+import { ScrollView, View, Text, TextInput, Alert, TouchableOpacity, StyleSheet, Image, Linking } from 'react-native';
 import config from '@/config';
 import { Button } from 'react-native-paper';
 
+// Types
+type CartItem = {
+  product_id: string;
+  quantity: number;
+  price: number;
+  size: string;
+  available_quantity: number;
+  discount: number;
+  supplier_id: string;
+  image_url: string;
+  cart_id: string;
+  category: string;
+  sub_category: string;
+  product_name: string;
+};
+
+type User = {
+  name: string;
+  email: string;
+  address: string;
+};
+
 const CheckoutPage = () => {
-  const [items, setItems] = useState([]);
-  const [phoneNumber, setPhoneNumber] = useState(7417422095);
-  const [user, setUser] = useState({
+  // State management
+  const [items, setItems] = useState<CartItem[]>([]);
+  const [phoneNumber] = useState(7417422095);
+  const [user, setUser] = useState<User>({
     name: '',
     email: '',
     address: '',
@@ -18,95 +41,90 @@ const CheckoutPage = () => {
   const [loading, setLoading] = useState(false);
   const [soldOut, setSoldOut] = useState('');
   const [soldOutSize, setSoldOutSize] = useState('');
-  const [insufficentStock, setInsufficentStock] = useState({ itemId: null, size: null });
-  const [overlayLoader, setOverlayLoader] = useState(false); // State to manage loader visibility
+  const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<string | null>(null);
+  const [isPaymentMethodsOpen, setIsPaymentMethodsOpen] = useState(false);
+  const [insufficientStock, setInsufficientStock] = useState({ itemId: null, size: null });
+  const [overlayLoader, setOverlayLoader] = useState(false);
   const router = useRouter();
 
-  const fetchCartDetails = async () => {
+  // Memoized fetch cart details
+  const fetchCartDetails = useCallback(async () => {
     try {
       setLoading(true);
       const response = await fetch(`${config.CART_URL}/cart/getCartDetails`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ phone_number: phoneNumber }),
       });
 
-      if (!response.ok) {
-        throw new Error('Failed to fetch cart details');
-      }
-
+      if (!response.ok) throw new Error('Failed to fetch cart details');
       const data = await response.json();
 
       if (data.results) {
         const parsedProducts = typeof data.results === 'string' ? JSON.parse(data.results) : data.results;
         if (parsedProducts.length > 0) {
           setItems(parsedProducts);
-
-          const subtotalResponse = await fetch(`${config.CART_URL}/cartCalculations/calculateSubtotal`, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({ phone_number: phoneNumber }),
-          });
-
-          if (!subtotalResponse.ok) {
-            throw new Error('Failed to fetch subtotal');
-          }
-
-          const subtotalData = await subtotalResponse.json();
-          console.log(typeof subtotalData.results, 'jjj')
-          let cardTotal = typeof subtotalData.results === 'string' ? subtotalData.results : JSON.stringify(subtotalData.results);
-          cardTotal = cardTotal.replace(/Decimal\(['"]?([0-9\.]+)['"]?\)/g, (match, p1) => p1);
-          cardTotal = JSON.parse(cardTotal.replace(/'/g, '"'));
-          console.log( cardTotal.subtotal, 'jjj')
-
-          if (cardTotal && cardTotal.subtotal) {
-            const total = parseFloat(cardTotal.subtotal);
-            setSubtotal(total);
-          }
+          await fetchSubtotal();
         } else {
           setItems([]);
           setSubtotal(0);
         }
       }
-      setLoading(false);
     } catch (error) {
-      console.error('Error fetching cart details or subtotal:', error);
-      setLoading(false);
+      console.error('Error fetching cart details:', error);
       Alert.alert('Error', 'Something went wrong while fetching the data.');
+    } finally {
+      setLoading(false);
     }
-  };
+  }, [phoneNumber]);
 
-  const clearCart = async () => {
+  // Memoized fetch subtotal
+  const fetchSubtotal = useCallback(async () => {
     try {
-      setOverlayLoader(true); // Show loader when clearing cart
+      const response = await fetch(`${config.CART_URL}/cartCalculations/calculateSubtotal`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone_number: phoneNumber }),
+      });
+
+      if (!response.ok) throw new Error('Failed to fetch subtotal');
+      const data = await response.json();
+      
+      if (data.results) {
+        let cardTotal = typeof data.results === 'string' ? data.results : JSON.stringify(data.results);
+        cardTotal = cardTotal.replace(/Decimal\(['"]?([0-9\.]+)['"]?\)/g, (match, p1) => p1);
+        cardTotal = JSON.parse(cardTotal.replace(/'/g, '"'));
+        
+        if (cardTotal?.subtotal) {
+          setSubtotal(parseFloat(cardTotal.subtotal));
+        }
+      }
+    } catch (error) {
+      console.error('Error fetching subtotal:', error);
+    }
+  }, [phoneNumber]);
+
+  // Memoized clear cart
+  const clearCart = useCallback(async () => {
+    try {
+      setOverlayLoader(true);
       const response = await fetch(`${config.CART_URL}/cart/clearCart`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           phone_number: phoneNumber,
-          soft_delete: 1, // Assuming 1 is the value for soft deletion
+          soft_delete: 1,
         }),
       });
 
-      if (!response.ok) {
-        throw new Error('Failed to clear cart');
-      }
-
+      if (!response.ok) throw new Error('Failed to clear cart');
       const data = await response.json();
 
       if (data.status === 200) {
         Alert.alert('Success', 'Cart has been cleared.');
-        AsyncStorage.setItem('cartItemCount', JSON.stringify(0));
-
-        setItems([]); // Empty the items array after successful cart clear
-
-        setSubtotal(0); // Reset the subtotal
+        await AsyncStorage.setItem('cartItemCount', JSON.stringify(0));
+        setItems([]);
+        setSubtotal(0);
       } else {
         Alert.alert('Error', 'Failed to clear the cart.');
       }
@@ -114,105 +132,102 @@ const CheckoutPage = () => {
       console.error('Error clearing cart:', error);
       Alert.alert('Error', 'Something went wrong while clearing the cart.');
     } finally {
-      setOverlayLoader(false); // Hide loader after operation is complete
+      setOverlayLoader(false);
     }
-  };
+  }, [phoneNumber]);
 
-
+  // Memoized handle update quantity
+  const handleUpdateQuantity = useCallback((itemId: string, operation: 'increment' | 'decrement', size: string) => {
+    setOverlayLoader(true);
+    
+    setItems(prevItems => {
+      const updatedItems = prevItems.map(item => {
+        if (item.product_id === itemId && item.size === size) {
+          let updatedQuantity = item.quantity || 0;
   
-  const handleUpdateQuantity = (itemId, operation, size) => {
-    setOverlayLoader(true); // Show overlay loader when updating quantity
-    const updatedItems = items.map(item => {
-      if (item.product_id === itemId && item.size === size) {
-        let updatedQuantity = item.quantity || 0;
-
-        if (operation === 'increment' && updatedQuantity < item.available_quantity) {
-          updatedQuantity += 1;
-        } else if (operation === 'decrement' && updatedQuantity > 1) {
-          updatedQuantity -= 1;
-        } else if (operation === 'decrement' && updatedQuantity === 1) {
-          handleRemoveItem(itemId, size);
-          return null;
+          if (operation === 'increment' && updatedQuantity < item.available_quantity) {
+            updatedQuantity += 1;
+          } else if (operation === 'decrement' && updatedQuantity > 1) {
+            updatedQuantity -= 1;
+          } else if (operation === 'decrement' && updatedQuantity === 1) {
+            handleRemoveItem(itemId, size);
+            return null;
+          }
+  
+          return { ...item, quantity: updatedQuantity };
         }
+        return item;
+      }).filter(item => item !== null) as CartItem[];
+  
+      // Update local subtotal
+      const newSubtotal = updatedItems.reduce((total, item) => total + (item.price * item.quantity), 0);
+      setSubtotal(newSubtotal);
+  
+      return updatedItems;
+    });
+  
+    // Update cart quantity in backend
+    const item = items.find(item => item.product_id === itemId && item.size === size);
+    if (item) {
+      updateCartQuantity(itemId, item.quantity, size);
+    }
+  }, [items]);
 
-        return { ...item, quantity: updatedQuantity };
-      }
-      return item;
-    }).filter(item => item !== null);
-
-    setItems(updatedItems);
-
-    console.log(updatedItems, 'gjjgj')
-
-    const item = updatedItems.find(item => (item.product_id === itemId && item.size === size));
-
-    console.log(item, 'jjj')
-    const quantity1 = item ? item.quantity : 0;
-
-
-    updateCartQuantity(itemId, quantity1, size);
-  };
-
-  const fetchCartItemCount = async (phoneNumber: string) => {
+  // Memoized update cart quantity
+  const updateCartQuantity = useCallback(async (itemId: string, newQuantity: number, size: string) => {
     try {
-      const response = await fetch('http://192.168.29.14:8002/cart/getCartItemCount', {
+      const suppliers = await getSupplierData();
+      const response = await fetch(`${config.CART_URL}/cart/updateItemQuantity`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          product_id: itemId,
           phone_number: phoneNumber,
+          quantity: newQuantity,
+          size: size,
+          supplierData: suppliers,
         }),
       });
 
-      if (!response.ok) {
-        throw new Error('Failed to fetch cart item count');
+      const data = await response.json();
+      if (data.status === 507) {
+        setSoldOut(itemId);
+        setSoldOutSize(size);
+      } else {
+        await fetchCartItemCount('7417422095');
       }
+    } catch (error) {
+      console.error('Error updating quantity:', error);
+      Alert.alert('Error', 'Failed to update item quantity.');
+    } finally {
+      setOverlayLoader(false);
+    }
+  }, [phoneNumber]);
 
+  // Memoized fetch cart item count
+  const fetchCartItemCount = useCallback(async (phoneNumber: string) => {
+    try {
+      const response = await fetch('http://192.168.29.14:8002/cart/getCartItemCount', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone_number: phoneNumber }),
+      });
+
+      if (!response.ok) throw new Error('Failed to fetch cart item count');
       const data = await response.json();
       const cartItemCount = data.results || 0;
-
       await AsyncStorage.setItem('cartItemCount', JSON.stringify(cartItemCount));
-
       return cartItemCount;
     } catch (error) {
       console.error('Error fetching cart item count:', error);
       return 0;
     }
-  };
+  }, []);
 
-
-
-  const updateCartQuantity = async(itemId, newQuantity, size) => {
-        const suppliers = await getSupplierData();
-    fetch(`${config.CART_URL}/cart/updateItemQuantity`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        product_id: itemId,
-        phone_number: phoneNumber,
-        quantity: newQuantity,
-        size: size,
-        supplierData: suppliers,
-        
-      }),
-    })
-      .then(response => response.json())
-      .then(data => {
-        setOverlayLoader(false); // Hide the overlay loader after update is done
-        if (data.status === 507) {
-          setSoldOut(itemId);
-          setSoldOutSize(size);
-        } else {
-          fetchCartItemCount('7417422095');
-        }
-      })
-      .catch(error => {
-        setOverlayLoader(false); // Hide the overlay loader if an error occurs
-        console.error('Error updating quantity:', error);
-        Alert.alert('Error', 'Failed to update item quantity.');
-      });
-  };
+  // Effects
+  useEffect(() => {
+    fetchCartDetails();
+  }, [fetchCartDetails]);
 
   const handleRemoveItem = (itemId, size) => {
     setOverlayLoader(true); // Show overlay loader when removing item
@@ -238,9 +253,68 @@ const CheckoutPage = () => {
       });
   };
 
-  useEffect(() => {
-    fetchCartDetails();
-  }, [phoneNumber]);
+  const handlePaymentMethodSelect = (method) => {
+    setSelectedPaymentMethod(method);
+    Alert.alert('Payment Method Selected', `You have selected ${method}`);
+  };
+
+  const handlePlaceOrder = async () => {
+    if (items.length === 0) {
+      Alert.alert('Error', 'Your cart is empty. Please add items to your cart before placing an order.');
+      return;
+    }
+  
+    // Constructing the items array for the API request
+    const orderItems = items.map(item => ({
+      product_id: item.product_id,
+      size: item.size,
+      price: item.price,
+      discount: item.discount, // Assuming the discount is available in the item object
+      supplier_id: item.supplier_id, // Assuming the supplier ID is available
+      quantity: item.quantity,
+      imageUrl: item.image_url, // Assuming image_url is present in the item
+    }));
+  
+    const orderData = {
+      cart_id: items[0].cart_id, // Replace with actual cart ID if necessary
+      total: subtotal, // Total from state
+      phone_number: phoneNumber, // Phone number from state
+      items: orderItems,
+    };
+  
+    try {
+      setOverlayLoader(true); // Show loader while placing the order
+      const response = await fetch('http://192.168.29.14:8005/orders/createOrder', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(orderData),
+      });
+  
+      const data = await response.json();
+             console.log(data, 'gggg')
+      if (response.ok) {
+        // Order placed successfully
+        Alert.alert('Success', 'Your order has been placed successfully!');
+        // Optionally clear cart or navigate to order confirmation page
+        clearCart();
+        router.push(`/orderConfirmation/${data.order_id}`);
+      } else {
+        // Order placement failed
+        Alert.alert('Error', `Failed to place order: ${data.message || 'Please try again later.'}`);
+      }
+    } catch (error) {
+      console.error('Error placing order:', error);
+      Alert.alert('Error', 'Something went wrong while placing the order.');
+    } finally {
+      setOverlayLoader(false); // Hide loader after the operation is complete
+    }
+  };
+
+  const togglePaymentMethods = () => {
+    setIsPaymentMethodsOpen(!isPaymentMethodsOpen);
+  };
 
   if (loading) {
     return (
@@ -251,12 +325,12 @@ const CheckoutPage = () => {
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
+    <ScrollView contentContainerStyle={[styles.container, { backgroundColor: '#f0f0f0' }]}>
       <Text style={styles.header}>Checkout</Text>
 
       <View style={styles.section}>
         <Text style={styles.sectionHeader}>Items</Text>
-        { <Button  onPress={clearCart}>Clear Cart</Button>}
+        { <Button style= {styles.clearCart} onPress={clearCart}>Clear Cart</Button>}
         {items.length === 0 ? (
           <Text>No items in the cart.</Text>
         ) : (
@@ -300,9 +374,32 @@ const CheckoutPage = () => {
         )}
       </View>
 
-       <View style={styles.total}>
-        {subtotal > 0 ? <Text style={styles.totalText}>Total: {subtotal.toFixed(2)}</Text> : 0}
+      <View style={styles.paymentAccordion}>
+        <TouchableOpacity onPress={togglePaymentMethods} style={styles.accordionHeader}>
+          <Text style={styles.accordionTitle}>Payment Methods</Text>
+        </TouchableOpacity>
+
+        {isPaymentMethodsOpen && (
+          <View style={styles.accordionContent}>
+            <Text onPress={() => handlePaymentMethodSelect('COD')} style={styles.paymentButton}>
+              Cash on Delivery (COD)
+            </Text>
+
+            <Text onPress={() => handlePaymentMethodSelect('Google Pay')} style={styles.paymentButton}>
+              Google Pay
+            </Text>
+          </View>
+        )}
       </View>
+
+      <View style={styles.total}>
+        <Text style={styles.totalText}>Total: ₹{subtotal.toFixed(2)}</Text>
+        <Text style={styles.selectedPaymentText}>Payment Method: {selectedPaymentMethod || 'None'}</Text>
+      </View>
+
+      <Button mode="contained" onPress={handlePlaceOrder} style={styles.payButton}>
+        Proceed to Pay
+      </Button>
 
       {/* Overlay Loader */}
       {overlayLoader && (
@@ -316,10 +413,13 @@ const CheckoutPage = () => {
 
 const styles = StyleSheet.create({
   container: {
-    flexGrow: 1,
-    padding: 15,
+    flex: 1,
     backgroundColor: '#fff',
   },
+  clearCart: {
+    display: 'flex',
+    justifyContent: 'flex-end'
+ },
   Button: {
     display: 'flex',
     alignItems: 'flex-end',
@@ -331,6 +431,7 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     marginBottom: 20,
   },
+  
   section: {
     marginBottom: 20,
   },
@@ -459,6 +560,38 @@ const styles = StyleSheet.create({
     fontSize: 12,
     marginTop: 5,
   },
+  paymentAccordion: {
+    marginBottom: 20,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#ddd',
+  },
+  accordionHeader: {
+    padding: 15,
+    backgroundColor: '#f0f0f0',
+    borderTopLeftRadius: 10,
+    borderTopRightRadius: 10,
+  },
+  accordionTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+  },
+  accordionContent: {
+    padding: 10,
+    backgroundColor: '#f9f9f9',
+    borderBottomLeftRadius: 10,
+    borderBottomRightRadius: 10,
+  },
+  paymentButton: {
+    marginBottom: 10,
+  },
+  selectedPaymentText: {
+    fontSize: 16,
+    color: '#666',
+  },
+  payButton: {
+    marginTop: 20,
+  }
 });
 
 export default CheckoutPage;

@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useMemo, memo } from 'react';
 import { View, FlatList, Image, Text, StyleSheet, TouchableOpacity, Modal, Animated, TouchableWithoutFeedback } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { getSupplierData } from '@/utiles/auth';
@@ -13,21 +13,47 @@ type Product = {
   category: string;
   subCatagery: string;
   description: string;
-  price: {};
+  price: Record<string, number>;
   currency: string;
-  quantity: {};
+  quantity: Record<string, number>;
   images: string[]; // Array of image URLs
   ratings: { averageRating: number; numberOfReviews: number }; // Ratings object
   tags: string[];
-  quantity_map: {};
+  quantity_map: Record<string, number>;
   dateAdded: string;
   careInstructions: { watering: string; light: string; fertilizing: string };
 };
 
+type CartItem = {
+  quantity: number;
+  price: number;
+  discount: number;
+};
+
+// Memoized Product Card Component
+const ProductCard = memo(({ item, onPress }: { item: Product; onPress: () => void }) => {
+  const imageSource = useMemo(() => ({ uri: item.images[0] }), [item.images]);
+  
+  return (
+    <TouchableOpacity style={styles.productCard} onPress={onPress}>
+      <Image source={imageSource} style={styles.productImage} />
+      <Text style={styles.productName}>{item.productName}</Text>
+      <Text style={styles.productPrice}>${item.price.Regular}</Text>
+      <Rating
+        type="star"
+        ratingCount={5}
+        imageSize={20}
+        readonly
+        startingValue={item.ratings.averageRating}
+      />
+    </TouchableOpacity>
+  );
+});
+
 const ProductList = () => {
   const [products, setProducts] = useState<Product[]>([]);
-  const [selectedSizes, setSelectedSizes] = useState<{ [key: string]: string }>({});
-  const [cart, setCart] = useState<{ [key: string]: { quantity: number; price: number; discount: number } }>({});
+  const [selectedSizes, setSelectedSizes] = useState<Record<string, string>>({});
+  const [cart, setCart] = useState<Record<string, CartItem>>({});
   const [quantity, setQuantity] = useState(1);
   const [isModalVisible, setIsModalVisible] = useState(false);
   const [currentProduct, setCurrentProduct] = useState<Product | null>(null);
@@ -42,87 +68,70 @@ const ProductList = () => {
 
   const queryTags = product || 'plants/cacti';
 
-
-
+  // Memoized fetch products function
   const fetchProducts = useCallback(async () => {
     try {
-        const suppliers = await getSupplierData();
-        const ids = suppliers.map(s => s.supplier_id);
-        const productRequestPayload = { tags: [queryTags], supplier_id: ids };
+      const suppliers = await getSupplierData();
+      const ids = suppliers.map(s => s.supplier_id);
+      const productRequestPayload = { tags: [queryTags], supplier_id: ids };
 
-        const response = await fetch(`${config.BASE_URL}/productCatalog/getProductsByTags`, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify(productRequestPayload),
-        });
+      const response = await fetch(`${config.BASE_URL}/productCatalog/getProductsByTags`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(productRequestPayload),
+      });
 
-        const data = await response.json();
-        if (typeof data.results === 'string') {
-            const parsedProducts = JSON.parse(data.results);
-            setProducts(parsedProducts); // Update state with the products
-        }
+      const data = await response.json();
+      if (typeof data.results === 'string') {
+        const parsedProducts = JSON.parse(data.results);
+        setProducts(parsedProducts);
+      }
     } catch (error) {
-        setProducts([]);  // Reset product list on error
-        console.error('Failed to fetch products:', error);
+      setProducts([]);  // Reset product list on error
+      console.error('Failed to fetch products:', error);
     }
-}, [queryTags]);
-
-
-
-  useEffect(() => {
-    fetchProducts();
   }, [queryTags]);
 
-  // Modify Cart Quantity (increment or decrement)
+  // Memoized modify cart function
   const modifyCart = useCallback(async (product: Product, size: string, action: 'increment' | 'decrement') => {
-    console.log(product, size, '&&&&&')
     const currentQuantity = quantity;
-    const availableStock = product.quantity[size] || 0; // Get the stock for the selected size
+    const availableStock = product.quantity[size] || 0;
     let newQuantity = currentQuantity;
 
-    if (action === 'increment') {
-      // Prevent incrementing if the quantity exceeds available stock
-      if (newQuantity < availableStock) {
-        newQuantity += 1;
-      } else {
-        setInsufficientStock(true);
-        return; // Early exit to prevent adding more
-      }
+    if (action === 'increment' && newQuantity < availableStock) {
+      newQuantity += 1;
     } else if (action === 'decrement' && currentQuantity > 1) {
       newQuantity -= 1;
       if (newQuantity < availableStock) {
-      setInsufficientStock(false);
+        setInsufficientStock(false);
       }
+    } else {
+      setInsufficientStock(true);
+      return;
     }
 
     const selectedSize = selectedSizes[product.productId] || 'Regular';
     const selectedPrice = product.price[selectedSize];
 
-    setCart((prevCart) => ({
+    setCart(prevCart => ({
       ...prevCart,
       [product.productId]: {
         quantity: newQuantity,
         price: selectedPrice,
-        discount: 0,  // Set discount if needed
+        discount: 0,
       },
     }));
 
     setQuantity(newQuantity);
-  }, [cart, selectedSizes]);
+  }, [cart, selectedSizes, quantity]);
 
-
-  const fetchCartItemCount = async (phoneNumber: string) => {
+  // Memoized fetch cart item count
+  const fetchCartItemCount = useCallback(async (phoneNumber: string) => {
     try {
       const response = await fetch('http://192.168.29.14:8002/cart/getCartItemCount', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          phone_number: phoneNumber,  // Send phone_number in the request body
-        }),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone_number: phoneNumber }),
       });
   
       if (!response.ok) {
@@ -140,11 +149,10 @@ const ProductList = () => {
       console.error('Error fetching cart item count:', error);
       return 0;  // Return 0 in case of an error
     }
-  };
+  }, []);
 
-
-  // Handle Add to Cart Action
-  const handleAddToCart = async (product: Product) => {
+  // Memoized handle add to cart
+  const handleAddToCart = useCallback(async (product: Product) => {
     setOverlayLoader(true)
     const size = selectedSizes[product.productId] || 'Regular';
     const selectedPrice = product.price[size];
@@ -156,6 +164,7 @@ const ProductList = () => {
     if (currentQuantity > availableStock) {
       // If trying to add more than available stock, show "sold out"
       setInsufficientStock(true);
+      setOverlayLoader(false);
       return; // Stop adding to cart
     }
   
@@ -215,9 +224,10 @@ const ProductList = () => {
       }
     } catch (error) {
       console.error('Error during API call:', error);
+    } finally {
+      setOverlayLoader(false);
     }
-  };
-  
+  }, [selectedSizes, cart, fetchCartItemCount, fetchProducts]);
 
   const openModal = (product: Product) => {
     setCurrentProduct(product);
@@ -245,58 +255,40 @@ const ProductList = () => {
     }, 300);
   };
 
-  const renderProduct = ({ item }: { item: Product }) => {
+  // Memoized render product
+  const renderProduct = useCallback(({ item }: { item: Product }) => {
     const navigateToProductDetail = () => {
       router.push(`/productDetail/${item.productId}/${item.category}/${item.subCatagery}`);
     };
 
     return (
-      <View style={styles.productContainer}>
-        <View style={styles.imageContainer}>
-          <TouchableOpacity onPress={navigateToProductDetail}>
-            <Image
-              source={{ uri: (JSON.parse(item.images)[0]).toString().replace('dl=0', 'raw=1') }}
-              style={styles.image}
-              resizeMode="stretch"
-            />
-          </TouchableOpacity>
-        </View>
-        <Text style={styles.title}>{item.productName}</Text>
-
-        <View style={styles.ratingContainer}>
-          <Rating
-            type="star"
-            ratingCount={5}
-            imageSize={20}
-            readonly
-            startingValue={item.ratings.averageRating}
-            style={styles.rating}
-          />
-          <Text style={styles.reviewCount}>{item.ratings.numberOfReviews} reviews</Text>
-        </View>
-
-        <View style={styles.actionsContainer}>
-          <TouchableOpacity style={styles.addToCartButton} onPress={() => openModal(item)}>
-            <Text style={styles.addToCartText}>Add to Cart</Text>
-          </TouchableOpacity>
-        </View>
-      </View>
+      <ProductCard
+        item={item}
+        onPress={navigateToProductDetail}
+      />
     );
-  };
+  }, [router]);
+
+  // Memoized key extractor
+  const keyExtractor = useCallback((item: Product) => item.productId, []);
+
+  // Effects
+  useEffect(() => {
+    fetchProducts();
+  }, [fetchProducts]);
 
   return (
-    <View style={styles.productItem}>
-      {products.length > 0 ? (
-        <FlatList
-          data={products}
-          keyExtractor={(item) => item.productId}
-          renderItem={renderProduct}
-          numColumns={2}
-          columnWrapperStyle={styles.row}
-        />
-      ) : (
-        <Text style={styles.noData}>No result Found</Text>
-      )}
+    <View style={styles.container}>
+      <FlatList
+        data={products}
+        renderItem={renderProduct}
+        keyExtractor={keyExtractor}
+        numColumns={2}
+        contentContainerStyle={styles.listContainer}
+        initialNumToRender={10}
+        maxToRenderPerBatch={10}
+        windowSize={5}
+      />
 
       {isModalVisible && currentProduct && (
         <Modal visible={isModalVisible} onRequestClose={closeModal} transparent={true} animationType="fade">
@@ -340,7 +332,7 @@ const ProductList = () => {
                         if(currentProduct.quantity[size] === 0) {
                           setSoldOutMessage('Sold Out')
                         } else {
-                        setSoldOutMessage(false);
+                        setSoldOutMessage('false');
                         }
                       }}
                     >
@@ -400,81 +392,40 @@ const ProductList = () => {
 };
 
 const styles = StyleSheet.create({
-  productContainer: {
+  container: {
     flex: 1,
-    margin: 10,
-    alignItems: 'center',
+    backgroundColor: '#fff',
   },
-  imageContainer: {
-    position: 'relative',
-  },
-  noData: {
-    display: 'flex',
-    justifyContent: 'center',
-    margin: 100,
-    fontSize: 20,
-  },
-  productItem: {
-      alignItems: 'flex-start',
-      justifyContent: 'space-between'
-  },
-  image: {
-    width: 150,
-    height: 150,
-    borderRadius: 10,
-  },
-  ribbon: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
-    padding: 5,
-    borderRadius: 5,
-  },
-  loaderText: {
-    fontSize: 24,
-    color: '#fff',
-    fontWeight: 'bold',
-  },
-  ribbonText: {
-    color: '#fff',
-    fontSize: 12,
-  },
-  title: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    marginTop: 10,
-  },
-  ratingContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  buttonGroup: {
-   display: 'flex'
-  },
-  rating: {
-    marginRight: 5,
-  },
-  reviewCount: {
-    fontSize: 12,
-    color: '#888',
-  },
-  actionsContainer: {
-    marginTop: 10,
-    display: 'flex',
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-  addToCartButton: {
-    backgroundColor: '#28a745',
+  listContainer: {
     padding: 10,
-    borderRadius: 5,
-    textAlign: 'center'
   },
-  addToCartText: {
-    color: '#fff',
+  productCard: {
+    flex: 1,
+    margin: 5,
+    padding: 10,
+    borderRadius: 8,
+    backgroundColor: '#fff',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  productImage: {
+    width: '100%',
+    height: 150,
+    borderRadius: 4,
+    marginBottom: 8,
+  },
+  productName: {
+    fontSize: 14,
     fontWeight: 'bold',
-     textAlign: 'center'
+    marginBottom: 4,
+  },
+  productPrice: {
+    fontSize: 16,
+    color: '#2ecc71',
+    marginBottom: 8,
   },
   modalContainer: {
     flex: 1,
@@ -579,10 +530,27 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     zIndex: 999,
   },
+  loaderText: {
+    fontSize: 24,
+    color: '#fff',
+    fontWeight: 'bold',
+  },
+  buttonGroup: {
+   display: 'flex'
+  },
+  addToCartButton: {
+    backgroundColor: '#28a745',
+    padding: 10,
+    borderRadius: 5,
+    textAlign: 'center'
+  },
+  addToCartText: {
+    color: '#fff',
+    fontWeight: 'bold',
+     textAlign: 'center'
+  },
 });
 
 export default ProductList;
-function getCartItemCountFromStorage() {
-  throw new Error('Function not implemented.');
-}
+
 

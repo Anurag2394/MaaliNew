@@ -1,34 +1,97 @@
-import React from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, ScrollView } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { View, Text, StyleSheet, FlatList, TouchableOpacity, ScrollView, ActivityIndicator, Image } from 'react-native';
 import { Card, List } from 'react-native-paper';
-import mockOrders from '../app/(tabs)/mockData'; // Importing mock order data
+import formatDateHandler from '@/utiles/formatDate';
 import { router } from 'expo-router';
+import Product from './Product';
 
 const ViewSummary = () => {
+  const [orders, setOrders] = useState([]);
+  const [loading, setLoading] = useState(true); // To handle loading state
+  const [error, setError] = useState(null); // To handle any potential errors
+
+
+
+
+  const handlePress = (id) => {
+    router.push(`/orderConfirmation/${id}`)
+
+  }
+
+  useEffect(() => {
+    const fetchOrders = async () => {
+      try {
+        // Make the API call
+        const response = await fetch('http://192.168.29.14:8005/orders/getOrdersByCustomer?phone_number=7417422095');
+        const data = await response.json(); // Assuming the response is in JSON format
+
+        setOrders(data.orders); // Update the orders state with the response data
+      } catch (err) {
+        setError('Failed to fetch orders'); // Handle error case
+      } finally {
+        setLoading(false); // Stop loading after the API call is finished
+      }
+    };
+
+    fetchOrders(); // Call the function to fetch data
+  }, []); // Empty dependency array to run the effect only once when the component mounts
+
+  if (loading) {
+    return (
+      <View style={styles.loaderContainer}>
+        <ActivityIndicator size="large" color="#007bff" />
+        <Text>Loading...</Text>
+      </View>
+    );
+  }
+
+  if (error) {
+    return (
+      <View style={styles.loaderContainer}>
+        <Text style={styles.errorText}>{error}</Text>
+      </View>
+    );
+  }
+
+  console.log(orders, 'jjjj')
+
   return (
     <ScrollView style={styles.container}>
       {/* Previous Orders Section */}
       <Card style={styles.card}>
         <Card.Title title="Previous Orders" left={(props) => <List.Icon {...props} icon="history" />} />
+        
         <FlatList
-          data={mockOrders}
+          data={orders}
           renderItem={({ item }) => (
+            <TouchableOpacity onPress={() => handlePress(item.order_id)}>
             <View style={[styles.orderItem, getOrderSpacing(item.status)]}>
-              <Text style={styles.orderDate}>Date: {item.date}</Text>
-              <Text style={[styles.orderStatus, getStatusStyle(item.status)]}>Status: {item.status}</Text>
-              {item.items.map((product, index) => (
-                <View key={index} style={styles.productSummary}>
-                  <Text style={styles.productName}>{product.name}</Text>
-                  <Text style={styles.productPrice}>{product.quantity} x {product.price}</Text>
-                </View>
+               <View style={styles.flexImage} >
+                {item.items.map((product, index) => (
+                  <Image
+                    source={{ uri: product.image_url.replace('dl=0', 'raw=1') }}
+                    style={styles.image}
+                    resizeMode="cover"
+                    key= {index}
+                  />
+                
               ))}
+              </View>
+              <Text style={[styles.orderStatus, getStatusStyle(item.status)]}>Order: {item.status}</Text>
+              <View style= {styles.total}>   
+              <Text style={styles.orderDate}>Placed at: {formatDateHandler(item.created_at)}</Text>
+              <Text style= {styles.price}>₹{item.total_price}</Text>
+              </View>
+           
+             
               {/* Get Help Button (styled as a link) */}
               <TouchableOpacity onPress={() => router.push('/GetHelpScreen')} style={styles.getHelpContainer}>
                 <Text style={styles.getHelpLink}>Need Help?</Text>
               </TouchableOpacity>
             </View>
+            </TouchableOpacity>
           )}
-          keyExtractor={(item) => item.id}
+          keyExtractor={(item) => item.order_id.toString()} // Ensure item.id is converted to string
         />
       </Card>
     </ScrollView>
@@ -38,12 +101,12 @@ const ViewSummary = () => {
 // Helper function to apply color to order status
 const getStatusStyle = (status) => {
   switch (status) {
-    case 'Delivered':
+    case 'delivered':
       return { color: '#28a745' }; // Green for Delivered
-    case 'Pending':
+    case 'pending':
       return { color: '#ffc107' }; // Yellow for Pending
-    case 'Cancelled':
-      return { color: '#dc3545' }; // Red for Cancelled
+    case 'cancelled':
+      return { color: 'red' }; // Red for Cancelled
     default:
       return { color: '#6c757d' }; // Grey for unknown status
   }
@@ -52,11 +115,11 @@ const getStatusStyle = (status) => {
 // Helper function to apply dynamic spacing based on status
 const getOrderSpacing = (status) => {
   switch (status) {
-    case 'Delivered':
+    case 'delivered':
       return { paddingBottom: 20 }; // More space after delivered orders
-    case 'Pending':
+    case 'pending':
       return { paddingBottom: 15 }; // Moderate space for pending orders
-    case 'Cancelled':
+    case 'cancelled':
       return { paddingBottom: 30 }; // More space after cancelled orders (highlight)
     default:
       return { paddingBottom: 10 }; // Default space for unknown statuses
@@ -78,6 +141,12 @@ const styles = StyleSheet.create({
     borderColor: '#e0e0e0',
     borderWidth: 1,
   },
+  flexImage: {
+    display: 'flex',
+    flexDirection: 'row',
+    marginBottom: 10,
+
+  },
   orderItem: {
     paddingVertical: 18,
     paddingHorizontal: 16,
@@ -85,9 +154,13 @@ const styles = StyleSheet.create({
     borderBottomColor: '#f0f0f0',
   },
   orderDate: {
-    fontSize: 16,
-    fontWeight: '500', // Slightly lighter weight for the date
-    color: '#495057', // Dark gray for text
+    fontSize: 13,
+    color: '#808080', // Dark gray for text
+  },
+  price: {
+   fontSize: 15,
+   fontWeight: 700,
+   color: '#000'
   },
   orderStatus: {
     fontSize: 14,
@@ -96,6 +169,15 @@ const styles = StyleSheet.create({
   },
   productSummary: {
     marginTop: 12,
+    display: 'flex',
+    flexDirection: 'row'
+  },
+  total: {
+   display: 'flex',
+   justifyContent: 'space-between',
+   alignItems: 'center',
+   flexDirection: 'row',
+   fontSize: 10,
   },
   productName: {
     fontSize: 16,
@@ -107,15 +189,29 @@ const styles = StyleSheet.create({
     color: '#868e96', // Light gray for price
     marginTop: 4,
   },
+  image: {
+    height: 50,
+    width: 50,
+    display: 'flex'
+  },
   getHelpContainer: {
     marginTop: 15,
-    alignItems: 'center',
+    alignItems: 'flex-start',
   },
   getHelpLink: {
     fontSize: 15,
     color: '#007bff',
     textDecorationLine: 'underline',
     fontWeight: '500', // Slightly lighter weight to feel more modern
+  },
+  loaderContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  errorText: {
+    color: 'red',
+    fontSize: 18,
   },
 });
 
