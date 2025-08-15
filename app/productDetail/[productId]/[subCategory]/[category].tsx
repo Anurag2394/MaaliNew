@@ -78,7 +78,7 @@ const ProductDetail = () => {
 
   const fetchCartItemCount = async (phoneNumber: string) => {
     try {
-      const response = await fetch('http://192.168.29.14:8002/cart/getCartItemCount', {
+      const response = await fetch('http://192.168.1.20:8002/cart/getCartItemCount', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -123,7 +123,7 @@ const ProductDetail = () => {
           size: selectedUnit,
         };
 
-        const response = await fetch(`http://192.168.29.14:8002/cart/addItemToCart`, {
+        const response = await fetch(`http://192.168.1.20:8002/cart/addItemToCart`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',

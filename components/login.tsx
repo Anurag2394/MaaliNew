@@ -5,7 +5,7 @@ import GetLocation from './GetLocation';
 import { useNavigation } from '@react-navigation/native';
 import axios from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage'; 
-import { setToken, getToken, removeToken, setAccessToken, getAccessToken, removeAccessToken } from '@/utiles/auth'; 
+import { setToken, getToken, removeToken, setAccessToken, getAccessToken, removeAccessToken, setUserSession, removeUserSession } from '@/utiles/auth'; 
 
 // Authentication service (move logic to a separate file, e.g., authService.js)
 const sendOtp = async (phoneNumber) => {
@@ -62,8 +62,10 @@ const Login = (props) => {
   const saveTokens = async (accessToken, refreshToken) => {  
     try {
       await setToken(refreshToken); 
-      await setAccessToken(accessToken); 
-      console.log('Tokens saved!');
+      await setAccessToken(accessToken);
+      // Save user session data including phone number
+      await setUserSession({ phoneNumber: phoneNumber });
+      console.log('Tokens and user session saved!');
     } catch (error) {
       console.error('Error saving tokens', error);
     }
@@ -122,8 +124,16 @@ const Login = (props) => {
   };
 
   // Function to handle skipping the login flow
-  const handleSkip = () => {
-    props.loginHandler(true); // Proceed without login
+  const handleSkip = async () => {
+    try {
+      // Save a default user session when skipping login
+      await setUserSession({ phoneNumber: '7417422095' });
+      console.log('Default user session saved for skip login');
+      props.loginHandler(true); // Proceed without login
+    } catch (error) {
+      console.error('Error saving default user session', error);
+      props.loginHandler(true); // Still proceed even if saving fails
+    }
   };
 
   // Function to handle logout
@@ -131,10 +141,11 @@ const Login = (props) => {
     try {
       await removeToken();
       await removeAccessToken();
+      await removeUserSession(); // Remove user session data
       console.log('Logged out');
       props.loginHandler(false); // Update parent component to reflect logout
     } catch (error) {
-      console.error('Error logging out:', error);
+      console.error('Error logging out', error);
     }
   };
 

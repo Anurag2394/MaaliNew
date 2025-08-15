@@ -9,7 +9,13 @@ import HeaderComponent from '@/components/HeaderComponent';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import Login from '@/components/login';
-import { getToken } from '@/utiles/auth'; // Assuming you have a function to check login status
+import { getToken, getUserSession } from '@/utiles/auth'; // Import both functions
+
+// Add type definition for user session
+interface UserSession {
+  phoneNumber?: string;
+  [key: string]: any;
+}
 
 // Prevent the splash screen from auto-hiding before asset loading is complete.
 SplashScreen.preventAutoHideAsync();
@@ -52,19 +58,23 @@ export default function RootLayout() {
     SpaceMono: require('../assets/fonts/SpaceMono-Regular.ttf'),
   });
 
-  const [phoneNumber, setPhoneNumber] = useState('7417422095'); // Replace with actual phone number if needed
+  const [phoneNumber, setPhoneNumber] = useState(''); // Will be set from user session
 
   // Check if fonts are loaded, and fetch login status
   useEffect(() => {
     const checkLoginStatus = async () => {
-      const userSession = await getToken(); // Check user login status (can also include logic to get phone_number from session)
+      const token = await getToken(); // Get the token string
+      const userSession = await getUserSession(); // Get user session data
+      console.log(token, 'Token');
       console.log(userSession, 'User session');
 
-      setIsLoggedIn(!!userSession); // Update login status
-      if (userSession) {
-        setPhoneNumber(userSession.phoneNumber || '7417422095'); // Replace with phoneNumber if part of session
+      const isUserLoggedIn = !!token && !!userSession;
+      setIsLoggedIn(isUserLoggedIn);
+      
+      if (userSession && userSession.phoneNumber) {
+        setPhoneNumber(userSession.phoneNumber);
       } else {
-        setPhoneNumber(''); // Clear phone number if no session
+        setPhoneNumber('');
       }
 
       // Hide splash screen after fonts and login check is complete
@@ -83,8 +93,8 @@ export default function RootLayout() {
         const storedCartItemCount = await AsyncStorage.getItem('cartItemCount');
         if (storedCartItemCount) {
           setCartItemCount(JSON.parse(storedCartItemCount)); // Use the stored value if available
-        } else {
-          // If not in storage, fetch from API
+        } else if (phoneNumber) {
+          // If not in storage, fetch from API only if we have a phone number
           const count = await fetchCartItemCount(phoneNumber);
           setCartItemCount(count);
         }
@@ -93,8 +103,8 @@ export default function RootLayout() {
       }
     };
 
-    // Only fetch cart data when login status is confirmed
-    if (isLoggedIn) {
+    // Only fetch cart data when login status is confirmed and phone number is available
+    if (isLoggedIn && phoneNumber) {
       getCartItemCountFromStorage();
     }
   }, [isLoggedIn, phoneNumber]); // Run when the user logs in or phoneNumber changes

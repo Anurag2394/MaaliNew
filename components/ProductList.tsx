@@ -35,17 +35,36 @@ const ProductCard = memo(({ item, onPress }: { item: Product; onPress: () => voi
   const imageSource = useMemo(() => ({ uri: item.images[0] }), [item.images]);
   
   return (
-    <TouchableOpacity style={styles.productCard} onPress={onPress}>
-      <Image source={imageSource} style={styles.productImage} />
-      <Text style={styles.productName}>{item.productName}</Text>
-      <Text style={styles.productPrice}>${item.price.Regular}</Text>
-      <Rating
-        type="star"
-        ratingCount={5}
-        imageSize={20}
-        readonly
-        startingValue={item.ratings.averageRating}
-      />
+    <TouchableOpacity 
+      style={styles.productCard} 
+      onPress={onPress}
+      activeOpacity={0.7}
+    >
+      <View style={styles.imageContainer}>
+        <Image source={imageSource} style={styles.productImage} />
+        {item.quantity.Regular === 0 && (
+          <View style={styles.soldOutOverlay}>
+            <Text style={styles.soldOutText}>Sold Out</Text>
+          </View>
+        )}
+      </View>
+      <View style={styles.productInfo}>
+        <Text style={styles.productName} numberOfLines={2}>{item.productName}</Text>
+        <View style={styles.priceRatingContainer}>
+          <Text style={styles.productPrice}>${item.price.Regular}</Text>
+          <View style={styles.ratingContainer}>
+            <Rating
+              type="star"
+              ratingCount={5}
+              imageSize={16}
+              readonly
+              startingValue={item.ratings.averageRating}
+              style={styles.rating}
+            />
+            <Text style={styles.reviewCount}>({item.ratings.numberOfReviews})</Text>
+          </View>
+        </View>
+      </View>
     </TouchableOpacity>
   );
 });
@@ -400,32 +419,76 @@ const styles = StyleSheet.create({
     padding: 10,
   },
   productCard: {
-    flex: 1,
-    margin: 5,
-    padding: 10,
-    borderRadius: 8,
-    backgroundColor: '#fff',
+    backgroundColor: '#ffffff',
+    borderRadius: 12,
+    margin: 8,
+    width: '45%',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.1,
     shadowRadius: 4,
-    elevation: 2,
+    elevation: 3,
+    overflow: 'hidden',
+  },
+  imageContainer: {
+    position: 'relative',
+    width: '100%',
+    height: 150,
   },
   productImage: {
     width: '100%',
-    height: 150,
+    height: '100%',
+    resizeMode: 'cover',
+  },
+  soldOutOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  soldOutText: {
+    color: '#ffffff',
+    fontSize: 16,
+    fontWeight: 'bold',
+    backgroundColor: '#ff4444',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
     borderRadius: 4,
-    marginBottom: 8,
+  },
+  productInfo: {
+    padding: 12,
   },
   productName: {
     fontSize: 14,
-    fontWeight: 'bold',
-    marginBottom: 4,
+    fontWeight: '600',
+    color: '#333',
+    marginBottom: 8,
+    height: 40,
+  },
+  priceRatingContainer: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
   },
   productPrice: {
     fontSize: 16,
+    fontWeight: 'bold',
     color: '#2ecc71',
-    marginBottom: 8,
+  },
+  ratingContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  rating: {
+    marginRight: 4,
+  },
+  reviewCount: {
+    fontSize: 12,
+    color: '#666',
   },
   modalContainer: {
     flex: 1,

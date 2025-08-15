@@ -12,7 +12,29 @@ export const getToken = async () => {
 
 // Remove token from storage
 export const removeToken = async () => {
-  await AsyncStorage.removeItem('refresh_token'); // Remove user token
+  await AsyncStorage.removeItem('refresh_token');
+};
+
+// Save user session data
+export const setUserSession = async (userData) => {
+  await AsyncStorage.setItem('user_session', JSON.stringify(userData));
+};
+
+// Get user session data
+export const getUserSession = async () => {
+  const sessionData = await AsyncStorage.getItem('user_session');
+  return sessionData ? JSON.parse(sessionData) : null;
+};
+
+// Get current user's phone number
+export const getCurrentUserPhoneNumber = async () => {
+  const userSession = await getUserSession();
+  return userSession?.phoneNumber || null;
+};
+
+// Remove user session data
+export const removeUserSession = async () => {
+  await AsyncStorage.removeItem('user_session');
 };
 
 // Save token to storage

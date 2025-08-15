@@ -186,6 +186,10 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     overflow: 'hidden',
   },
+  itemsList: {
+    marginTop: 20,
+    marginBottom: 20,
+  },
 });
 
 export default OrderConfirmationPage;
