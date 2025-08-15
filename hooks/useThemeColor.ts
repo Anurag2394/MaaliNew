@@ -3,90 +3,83 @@
  * https://docs.expo.dev/guides/color-schemes/
  */
 
-import { useColorScheme } from 'react-native';
+import { useColorScheme } from '@/hooks/useColorScheme';
 
-type ThemeColorName = 
-  | 'text'
-  | 'background'
-  | 'primary'
-  | 'secondary'
-  | 'accent'
-  | 'card'
-  | 'border'
-  | 'notification'
-  | 'success'
-  | 'warning'
-  | 'error'
-  | 'gray'
-  | 'gray.100'
-  | 'gray.200'
-  | 'gray.300'
-  | 'gray.400'
-  | 'gray.500'
-  | 'gray.600'
-  | 'gray.700'
-  | 'gray.800'
-  | 'gray.900';
+export function useThemeColor(
+  props: { light?: string; dark?: string },
+  colorName: keyof typeof Colors.light & keyof typeof Colors.dark
+) {
+  const theme = useColorScheme() ?? 'light';
+  const color = Colors[theme][colorName];
+
+  return color;
+}
 
 const Colors = {
   light: {
     text: '#1A1A1A',
     background: '#FFFFFF',
-    primary: '#4A90E2',
-    secondary: '#6DBE45',
-    accent: '#FF6B6B',
     card: '#F8F9FA',
-    border: '#E9ECEF',
-    notification: '#FF3B30',
-    success: '#28A745',
-    warning: '#FFC107',
-    error: '#DC3545',
-    gray: '#6C757D',
-    'gray.100': '#F8F9FA',
-    'gray.200': '#E9ECEF',
-    'gray.300': '#DEE2E6',
-    'gray.400': '#CED4DA',
-    'gray.500': '#ADB5BD',
-    'gray.600': '#6C757D',
-    'gray.700': '#495057',
-    'gray.800': '#343A40',
-    'gray.900': '#212529',
+    primary: '#2E7D32', // Ugaoo-inspired professional green
+    secondary: '#4CAF50', // Lighter green for accents
+    accent: '#66BB6A', // Soft green for highlights
+    border: '#E0E0E0',
+    success: '#4CAF50',
+    warning: '#FF9800',
+    error: '#F44336',
+    info: '#2196F3',
+    'gray.50': '#FAFAFA',
+    'gray.100': '#F5F5F5',
+    'gray.200': '#EEEEEE',
+    'gray.300': '#E0E0E0',
+    'gray.400': '#BDBDBD',
+    'gray.500': '#9E9E9E',
+    'gray.600': '#757575',
+    'gray.700': '#616161',
+    'gray.800': '#424242',
+    'gray.900': '#212121',
+    'green.50': '#E8F5E8',
+    'green.100': '#C8E6C9',
+    'green.200': '#A5D6A7',
+    'green.300': '#81C784',
+    'green.400': '#66BB6A',
+    'green.500': '#4CAF50',
+    'green.600': '#43A047',
+    'green.700': '#388E3C',
+    'green.800': '#2E7D32',
+    'green.900': '#1B5E20',
   },
   dark: {
     text: '#FFFFFF',
     background: '#121212',
-    primary: '#64B5F6',
-    secondary: '#81C784',
-    accent: '#FF8A80',
     card: '#1E1E1E',
-    border: '#2D2D2D',
-    notification: '#FF453A',
-    success: '#34C759',
-    warning: '#FFD60A',
-    error: '#FF453A',
-    gray: '#8D8D8D',
-    'gray.100': '#1E1E1E',
-    'gray.200': '#2D2D2D',
-    'gray.300': '#3D3D3D',
-    'gray.400': '#4D4D4D',
-    'gray.500': '#6D6D6D',
-    'gray.600': '#8D8D8D',
-    'gray.700': '#ADADAD',
-    'gray.800': '#CDCDCD',
-    'gray.900': '#EDEDED',
-  }
+    primary: '#4CAF50', // Brighter green for dark mode
+    secondary: '#66BB6A',
+    accent: '#81C784',
+    border: '#333333',
+    success: '#4CAF50',
+    warning: '#FF9800',
+    error: '#F44336',
+    info: '#2196F3',
+    'gray.50': '#212121',
+    'gray.100': '#424242',
+    'gray.200': '#616161',
+    'gray.300': '#757575',
+    'gray.400': '#9E9E9E',
+    'gray.500': '#BDBDBD',
+    'gray.600': '#E0E0E0',
+    'gray.700': '#EEEEEE',
+    'gray.800': '#F5F5F5',
+    'gray.900': '#FAFAFA',
+    'green.50': '#1B5E20',
+    'green.100': '#2E7D32',
+    'green.200': '#388E3C',
+    'green.300': '#43A047',
+    'green.400': '#4CAF50',
+    'green.500': '#66BB6A',
+    'green.600': '#81C784',
+    'green.700': '#A5D6A7',
+    'green.800': '#C8E6C9',
+    'green.900': '#E8F5E8',
+  },
 };
-
-export function useThemeColor(
-  props: { light?: string; dark?: string },
-  colorName: ThemeColorName
-) {
-  const theme = useColorScheme() ?? 'light';
-  const colorFromProps = props[theme];
-
-  if (colorFromProps) {
-    return colorFromProps;
-  } else {
-    return Colors[theme][colorName];
-  }
-}

@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import { useColorScheme } from '@/hooks/useColorScheme';
 import HeaderComponent from '@/components/HeaderComponent';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { View, StyleSheet } from 'react-native';
 
 import Login from '@/components/login';
 import { getToken, getUserSession } from '@/utiles/auth'; // Import both functions
@@ -116,37 +117,48 @@ export default function RootLayout() {
   // If user is not logged in, show the Login screen
   if (!isLoggedIn) {
     return (
-      <PaperProvider>
-        <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-          <Login loginHandler={(value) => setIsLoggedIn(value)} />
-        </ThemeProvider>
-      </PaperProvider>
+      <View style={styles.container}>
+        <PaperProvider>
+          <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
+            <Login loginHandler={(value) => setIsLoggedIn(value)} />
+          </ThemeProvider>
+        </PaperProvider>
+      </View>
     );
   }
 
   return (
-    <PaperProvider>
-      <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-        <HeaderComponent cartItemCount={cartItemCount} />
-        <Stack>
-          <Stack.Screen 
-            name="Maali"
-            options={{ title: 'Home', headerShown: false }}  // Custom title for the Home screen
-          />
-          <Stack.Screen 
-            name="product"
-            options={{ title: 'Product Details', headerShown: false }}  // Custom title for the product screen
-          />
-          <Stack.Screen 
-            name="checkout" 
-            options={{ title: 'Checkout', headerShown: false }}  // Custom title for the checkout screen
-          />
-          <Stack.Screen 
-            name="+not-found"
-            options={{ headerShown: false }}  // Hide the header for this screen
-          />
-        </Stack>
-      </ThemeProvider>
-    </PaperProvider>
+    <View style={styles.container}>
+      <PaperProvider>
+        <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
+          <HeaderComponent cartItemCount={cartItemCount} />
+          <Stack>
+            <Stack.Screen 
+              name="Maali"
+              options={{ title: 'Home', headerShown: false }}  // Custom title for the Home screen
+            />
+            <Stack.Screen 
+              name="product"
+              options={{ title: 'Product Details', headerShown: false }}  // Custom title for the product screen
+            />
+            <Stack.Screen 
+              name="checkout" 
+              options={{ title: 'Checkout', headerShown: false }}  // Custom title for the checkout screen
+            />
+            <Stack.Screen 
+              name="+not-found"
+              options={{ headerShown: false }}  // Hide the header for this screen
+            />
+          </Stack>
+        </ThemeProvider>
+      </PaperProvider>
+    </View>
   );
 }
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: '#FFFFFF', // Explicit white background
+  },
+});
